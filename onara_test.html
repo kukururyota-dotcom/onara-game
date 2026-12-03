@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>おならチャレンジ</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #fff4d6;
+      color: #39233e;
+      font-family: system-ui, sans-serif;
+      text-align: center;
+    }
+
+    main {
+      padding: 24px;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+      border: 2px solid #39233e;
+      border-radius: 24px;
+      padding: 12px 24px;
+      background: white;
+    }
+
+    #tap {
+      width: 180px;
+      height: 144px;
+      padding: 0;
+      background: #ffd4de;
+    }
+
+    #butt {
+      position: relative;
+      display: inline-block;
+      width: 144px;
+      height: 110px;
+      vertical-align: middle;
+    }
+
+    #butt::before,
+    #butt::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    #butt::before {
+      background: #ad795e;
+      clip-path: path("M 23 8 H 121 C 134 23 143 42 139 59 C 134 80 102 93 72 73 C 44 93 11 81 5 60 C 1 43 10 22 23 8 Z");
+    }
+
+    #butt::after {
+      background:
+        radial-gradient(ellipse 17px 6px at 33px 62px, #fff1e3 90%, transparent),
+        linear-gradient(#ffe1c5, #f6bd9d);
+      clip-path: path("M 25 8 H 119 C 132 26 138 43 134 57 C 129 76 101 88 74 68 Q 72 66 70 68 C 44 87 16 77 10 58 C 6 44 13 25 25 8 Z");
+    }
+
+    #puff {
+      position: absolute;
+      z-index: 1;
+      top: 79px;
+      left: 50%;
+      transform: translateX(-50%) scaleX(-1);
+      font-size: 27px;
+      line-height: 1;
+    }
+
+    #poop {
+      font-size: 76px;
+    }
+
+    #message {
+      min-height: 2em;
+      font-size: 1.5rem;
+      font-weight: bold;
+    }
+
+    #butt[hidden] {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>おならチャレンジ</h1>
+    <p>おしりをタップ！ うんちが出たらゲーム終了。</p>
+
+    <button id="tap" type="button" aria-label="おしりをタップ">
+      <span id="butt" aria-hidden="true">
+        <span id="puff" hidden>💨</span>
+      </span>
+      <span id="poop" aria-hidden="true" hidden>💩</span>
+    </button>
+
+    <p id="message" role="status">さあ、どうなる？</p>
+    <p>スコア <span id="score">0</span></p>
+    <button id="restart" type="button" hidden>もう一回</button>
+  </main>
+
+  <script>
+    const tap = document.querySelector("#tap");
+    const butt = document.querySelector("#butt");
+    const puff = document.querySelector("#puff");
+    const poop = document.querySelector("#poop");
+    const message = document.querySelector("#message");
+    const scoreDisplay = document.querySelector("#score");
+    const restart = document.querySelector("#restart");
+
+    const poopChance = 0.10;
+    const wobbleChance = 0.25;
+
+    const sounds = [
+      { text: "ぷっ！", pitch: 130, duration: 0.15 },
+      { text: "ぶーっ！", pitch: 85, duration: 0.45 },
+      { text: "ぷすぅ……", pitch: 170, duration: 0.30, wave: "triangle" },
+      { text: "ぴゅっ！", pitch: 320, duration: 0.12, wave: "triangle" },
+      { text: "ぼふっ！", pitch: 58, duration: 0.23 },
+      { text: "ぷぷぷっ！", pitch: 145, duration: 0.10, bursts: 3 },
+      { text: "ばりばりっ！", pitch: 105, duration: 0.13, wave: "square", bursts: 2 },
+      { text: "ぶぅぅ〜", pitch: 73, duration: 0.65 }
+    ];
+
+    const poopSounds = [
+      { text: "ぶりっ！", pitch: 72, duration: 0.23, wave: "square" },
+      { text: "ぶりぶりっ！", pitch: 64, duration: 0.22, wave: "square", bursts: 2 }
+    ];
+
+    let score = 0;
+    let audio;
+    let wobble;
+
+    function playSound({ pitch, duration, wave = "sawtooth", bursts = 1 }) {
+      audio ??= new AudioContext();
+      audio.resume().catch(() => {});
+      const now = audio.currentTime;
+
+      for (let index = 0; index < bursts; index += 1) {
+        const start = now + index * (duration + 0.035);
+        const end = start + duration;
+        const tone = audio.createOscillator();
+        const volume = audio.createGain();
+
+        tone.type = wave;
+        tone.frequency.setValueAtTime(pitch, start);
+        tone.frequency.exponentialRampToValueAtTime(pitch / 2, end);
+
+        volume.gain.setValueAtTime(0.001, start);
+        volume.gain.linearRampToValueAtTime(0.12, start + 0.01);
+        volume.gain.exponentialRampToValueAtTime(0.001, end);
+
+        tone.connect(volume);
+        volume.connect(audio.destination);
+        tone.start(start);
+        tone.stop(end);
+      }
+    }
+
+    tap.addEventListener("click", () => {
+      wobble?.cancel();
+      puff.hidden = true;
+
+      if (Math.random() < poopChance) {
+        const sound = poopSounds[Math.floor(Math.random() * poopSounds.length)];
+
+        butt.hidden = true;
+        poop.hidden = false;
+        tap.disabled = true;
+        tap.setAttribute("aria-label", "ゲーム終了");
+        message.textContent = sound.text + " 出ちゃった！";
+        restart.hidden = false;
+        restart.focus();
+        playSound(sound);
+        return;
+      }
+
+      score += 1;
+      scoreDisplay.textContent = score;
+
+      if (Math.random() < wobbleChance) {
+        message.textContent = "プルプル…";
+        wobble = butt.animate(
+          [
+            { transform: "translateX(0)" },
+            { transform: "translateX(-8px) rotate(-6deg)" },
+            { transform: "translateX(8px) rotate(6deg)" },
+            { transform: "translateX(0)" }
+          ],
+          { duration: 160, iterations: 3 }
+        );
+        return;
+      }
+
+      const sound = sounds[Math.floor(Math.random() * sounds.length)];
+      puff.hidden = false;
+      message.textContent = sound.text;
+      playSound(sound);
+    });
+
+    restart.addEventListener("click", () => {
+      score = 0;
+      scoreDisplay.textContent = score;
+      butt.hidden = false;
+      puff.hidden = true;
+      poop.hidden = true;
+      tap.disabled = false;
+      tap.setAttribute("aria-label", "おしりをタップ");
+      message.textContent = "さあ、どうなる？";
+      restart.hidden = true;
+      tap.focus();
+    });
+  </script>
+</body>
+</html>
